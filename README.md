@@ -2,7 +2,7 @@
 
 A local web page showing every file Claude Code touched: writes, edits, reads,
 shell commands and the files those commands changed. A single Go binary with
-the page built in. Runs on Linux, macOS and Windows and binds to 127.0.0.1.
+the page built in. Runs on Linux, macOS and Windows and binds to 127.0.0.1 (or run it on a server with [Docker](#docker)).
 
 **[Live demo](https://ryan6795.github.io/ai-touches/)** with made-up history ·
 [Download](https://github.com/Ryan6795/ai-touches/releases/latest)
@@ -18,7 +18,8 @@ Then run `ai-touches` (or double-click `ai-touches.exe`). Running it again
 just opens the copy that's already running.
 
 Flags: `-config FILE`, `-check` (validate the config and exit), `-port N`
-(or `AI_TOUCHES_PORT`), `-no-browser`, `-no-local`, `-sync-interval 15s`,
+(or `AI_TOUCHES_PORT`), `-listen ADDR` (or `AI_TOUCHES_LISTEN`),
+`-allow-host NAME` (or `AI_TOUCHES_ALLOWED_HOSTS`, comma-separated), `-no-browser`, `-no-local`, `-sync-interval 15s`,
 `-source NAME=SPEC`. Flags win over the config file.
 
 ## Config
@@ -32,6 +33,8 @@ Run `ai-touches -check` after editing.
 ```json
 {
   "port": 8765,
+  "listen": "127.0.0.1",
+  "allowedHosts": [],
   "openBrowser": true,
   "syncInterval": "15s",
   "refreshSeconds": 5,
@@ -102,6 +105,27 @@ cache folder, fetching only new bytes each sync, and file status and
 
 **Folders** (network shares, sshfs, backups) are read in place, but the files
 they mention live elsewhere, so "changed since" / "missing" aren't shown.
+
+## Docker
+
+To run it on a server and send every machine's history there, use the
+`Dockerfile` and `compose.yaml`:
+
+1. Put `config/ai-touch-tracker/config.json` next to `compose.yaml`, listing
+   your machines as SSH sources (`{"name": "laptop", "ssh": "ryan@laptop"}`).
+2. Mount a private key that can SSH into those machines. Its public key goes in
+   their `authorized_keys`. The container runs as UID 1000; build with
+   `--build-arg UID=…` if your key belongs to another user.
+3. Set `AI_TOUCHES_ALLOWED_HOSTS` to the names you browse to: the server's
+   hostname, its IP, or your reverse-proxy domain.
+4. Run `docker compose up -d` and open `http://myserver:8765/`.
+
+Linux amd64 machines get the helper copied over automatically. Other machines
+need `ai-touches` on their PATH. Host keys are trusted the first time they're
+seen and are kept in the `cache` volume.
+
+The page shows file contents and has no login, so keep it on your LAN or VPN,
+or put it behind a reverse proxy that requires a login.
 
 ## Layout
 

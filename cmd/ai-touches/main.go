@@ -22,6 +22,7 @@ import (
 
 	"ai-touch-tracker/internal/config"
 	"ai-touch-tracker/internal/models"
+	"ai-touch-tracker/internal/paths"
 	"ai-touch-tracker/internal/rules"
 	"ai-touch-tracker/internal/server"
 	"ai-touch-tracker/internal/source"
@@ -41,6 +42,9 @@ func main() {
 	var extra listFlag
 	file := flag.String("config", filepath.Join(source.ConfigDir(), "config.json"), "config file")
 	port := flag.Int("port", 8765, "port to serve on (env AI_TOUCHES_PORT)")
+	listen := flag.String("listen", "127.0.0.1", "address to bind, e.g. 0.0.0.0 for every interface (env AI_TOUCHES_LISTEN)")
+	var hosts listFlag
+	flag.Var(&hosts, "allow-host", "extra host name the page answers to, or * for any (repeatable; env AI_TOUCHES_ALLOWED_HOSTS, comma-separated)")
 	noBrowser := flag.Bool("no-browser", false, "don't open a browser")
 	noLocal := flag.Bool("no-local", false, "don't read this machine's history")
 	every := flag.Duration("sync-interval", 15*time.Second, "time between SSH syncs")
@@ -63,6 +67,16 @@ func main() {
 			*port = cfg.Port
 		}
 	}
+	if !set["listen"] {
+		*listen = paths.FirstNonEmpty(os.Getenv("AI_TOUCHES_LISTEN"), cfg.Listen, *listen)
+	}
+	if !set["allow-host"] {
+		if env := os.Getenv("AI_TOUCHES_ALLOWED_HOSTS"); env != "" {
+			hosts = strings.Split(env, ",")
+		} else {
+			hosts = cfg.AllowedHosts
+		}
+	}
 	if !set["no-browser"] && cfg.OpenBrowser != nil {
 		*noBrowser = !*cfg.OpenBrowser
 	}
@@ -73,7 +87,11 @@ func main() {
 		*every, _ = time.ParseDuration(cfg.SyncInterval) // checked by config.Load
 	}
 
-	url := fmt.Sprintf("http://127.0.0.1:%d/", *port)
+	urlHost := *listen // where this machine reaches the server
+	if ip := net.ParseIP(urlHost); urlHost == "" || ip != nil && ip.IsUnspecified() {
+		urlHost = "127.0.0.1"
+	}
+	url := "http://" + net.JoinHostPort(urlHost, strconv.Itoa(*port)) + "/"
 	if running(url) {
 		fmt.Println("AI Touch Tracker is already running at", url)
 		if !*noBrowser {
@@ -90,10 +108,13 @@ func main() {
 		refresh = 5
 	}
 	tr := tracker.New(sources, rs, cfg.Commands, refresh)
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
+	ln, err := net.Listen("tcp", net.JoinHostPort(*listen, strconv.Itoa(*port)))
 	check(err)
 
 	fmt.Println("AI Touch Tracker ->", url)
+	if *listen != "127.0.0.1" {
+		fmt.Printf("  listening on %s; allowed hosts: localhost %s\n", ln.Addr(), strings.Join(hosts, " "))
+	}
 	for _, s := range sources {
 		fmt.Printf("  %s: %s\n", s.Name, s.Info().Where)
 		if s.Kind == source.SSH {
@@ -106,7 +127,7 @@ func main() {
 	if !*noBrowser {
 		go func() { time.Sleep(300 * time.Millisecond); openBrowser(url) }()
 	}
-	check(http.Serve(ln, server.New(tr)))
+	check(http.Serve(ln, server.New(tr, hosts)))
 }
 
 func loadSources(cfg models.Config, local bool, extra []string) ([]*source.Source, error) {

@@ -167,6 +167,8 @@ type Chunk struct {
 
 type Config struct {
 	Port         int            `json:"port,omitempty"`
+	Listen       string         `json:"listen,omitempty"`       // address to bind, default 127.0.0.1
+	AllowedHosts []string       `json:"allowedHosts,omitempty"` // extra Host names the page answers to; "*" for any
 	OpenBrowser  *bool          `json:"openBrowser,omitempty"`
 	SyncInterval string         `json:"syncInterval,omitempty"`   // e.g. "15s"
 	Refresh      int            `json:"refreshSeconds,omitempty"` // page refresh

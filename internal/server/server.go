@@ -16,7 +16,9 @@ import (
 // AppID identifies a running instance, so a second launch can reuse it.
 const AppID = "ai-touch-tracker"
 
-func New(tr *tracker.Tracker) http.Handler {
+// New serves the page and API. Requests must be addressed to localhost or one
+// of hosts (a DNS-rebinding guard); "*" in hosts allows any.
+func New(tr *tracker.Tracker, hosts []string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) {
 		send(w, 200, map[string]string{"app": AppID})
@@ -50,22 +52,25 @@ func New(tr *tracker.Tracker) http.Handler {
 		}
 		send(w, 200, src.Current(path))
 	})
-	return localOnly(mux)
+	return hostGuard(mux, hosts)
 }
 
-// localOnly answers only requests addressed to localhost (DNS-rebinding guard).
-func localOnly(next http.Handler) http.Handler {
+// hostGuard answers only requests addressed to localhost or an allowed host.
+func hostGuard(next http.Handler, hosts []string) http.Handler {
+	allowed := map[string]bool{"127.0.0.1": true, "localhost": true, "::1": true, "[::1]": true}
+	for _, h := range hosts {
+		allowed[strings.ToLower(strings.TrimSpace(h))] = true
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := r.Host
 		if h, _, err := net.SplitHostPort(host); err == nil {
 			host = h
 		}
-		switch host {
-		case "127.0.0.1", "localhost", "::1", "[::1]":
+		if allowed["*"] || allowed[strings.ToLower(host)] {
 			next.ServeHTTP(w, r)
-		default:
-			send(w, 403, map[string]string{"error": "forbidden host"})
+			return
 		}
+		send(w, 403, map[string]string{"error": "forbidden host " + host + ": add it to allowedHosts"})
 	})
 }
 

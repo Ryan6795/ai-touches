@@ -1,0 +1,23 @@
+# docker compose up -d   (or paste into a Portainer / Dockge stack)
+services:
+  ai-touches:
+    build: .
+    # image: ai-touches:latest   # if you build the image elsewhere
+    container_name: ai-touches
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    environment:
+      # Names you browse to the server by (hostname, IP, reverse-proxy domain).
+      # Requests for any other Host are refused. "*" allows any.
+      AI_TOUCHES_ALLOWED_HOSTS: "myserver,192.168.1.10"
+      TZ: Etc/UTC
+    volumes:
+      - ./config:/config               # ai-touch-tracker/config.json: sources, rules
+      - cache:/cache                   # mirrored transcripts, known_hosts
+      - ~/.ssh/id_ed25519:/home/app/.ssh/id_ed25519:ro   # key for SSH sources
+      # This server's own Claude Code history, if it has any:
+      # - ~/.claude:/home/app/.claude:ro
+
+volumes:
+  cache:

@@ -1,0 +1,5 @@
+.git
+/ai-touches
+/ai-touches.exe
+*.md
+!README.md
