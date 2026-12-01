@@ -4,6 +4,9 @@ A local web page showing every file Claude Code touched: writes, edits, reads,
 shell commands and the files those commands changed. A single Go binary with
 the page built in. Runs on Linux, macOS and Windows and binds to 127.0.0.1.
 
+**[Live demo](https://ryan6795.github.io/ai-touches/)** with made-up history ·
+[Download](https://github.com/Ryan6795/ai-touches/releases/latest)
+
 ## Build
 
     go build -ldflags="-s -w" ./cmd/ai-touches                              # this machine
