@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo · AI Touch Tracker</title>
+<style>
+:root{
+  --bg:#f6f7f9;--panel:#fff;--panel2:#f1f3f6;--line:#e2e5ea;--text:#1b1f24;--muted:#69717d;
+  --accent:#4f46e5;--write:#0f8a5f;--edit:#b26a00;--read:#5b6b80;--del:#c0362c;--cmd:#7c3aed;--inf:#8a8f98;
+  --addbg:#e6f6ee;--delbg:#fdecea;--mono:ui-monospace,"JetBrains Mono","Fira Code",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1115;--panel:#161920;--panel2:#1d2129;--line:#2a2f39;--text:#e6e8ec;--muted:#8d95a3;
+  --accent:#8b85ff;--write:#3ecf8e;--edit:#f0a440;--read:#8fa1b8;--del:#ff6b5e;--cmd:#b794ff;--inf:#7b828d;
+  --addbg:#123222;--delbg:#3a1716;}}
+:root[data-theme="dark"]{
+  --bg:#0f1115;--panel:#161920;--panel2:#1d2129;--line:#2a2f39;--text:#e6e8ec;--muted:#8d95a3;
+  --accent:#8b85ff;--write:#3ecf8e;--edit:#f0a440;--read:#8fa1b8;--del:#ff6b5e;--cmd:#b794ff;--inf:#7b828d;
+  --addbg:#123222;--delbg:#3a1716;}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+button,select,input{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:16px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+header h1{font-size:16px;margin:0;font-weight:650;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+header h1 .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.stats{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.stat{padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);font-size:12px;color:var(--muted);cursor:default}
+.stat b{color:var(--text);font-size:14px;margin-right:4px;font-variant-numeric:tabular-nums}
+.stat.click{cursor:pointer}.stat.click:hover{border-color:var(--accent)}
+.bar{display:flex;gap:8px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:var(--panel)}
+.tabs{display:flex;gap:2px;background:var(--panel2);padding:3px;border-radius:9px;border:1px solid var(--line)}
+.tabs button{border:0;background:none;padding:5px 12px;border-radius:7px;cursor:pointer;color:var(--muted)}
+.tabs button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 2px #0002}
+select{max-width:240px}
+input[type=search],select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-width:0}
+input[type=search]{flex:1 1 220px;max-width:420px}
+label.chk{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--muted);cursor:pointer;user-select:none}
+.spacer{flex:1}
+.iconbtn{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
+.iconbtn:hover{border-color:var(--accent)}
+main{flex:1;display:flex;min-height:0}
+#list{flex:1;overflow:auto;padding:12px 20px 40px;min-width:0}
+#detail{width:min(640px,50vw);border-left:1px solid var(--line);background:var(--panel);overflow:auto;display:none}
+#detail.open{display:block}
+.dir{margin:10px 0 4px;font-family:var(--mono);font-size:12px;color:var(--muted);cursor:pointer;display:flex;gap:6px;align-items:center;user-select:none}
+.dir:hover{color:var(--text)}
+.dir .n{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:0 7px;font-size:11px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:7px 10px;border:1px solid transparent;border-radius:8px;cursor:pointer}
+.row:hover{background:var(--panel)}
+.row.sel{background:var(--panel);border-color:var(--accent)}
+.fname{font-family:var(--mono);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fname .gone{text-decoration:line-through;color:var(--muted)}
+.badges{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.b{font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid currentColor;white-space:nowrap;font-weight:550}
+.b.write,.b.create,.b.copy,.b.append,.b.link{color:var(--write)}
+.b.edit,.b.move,.b.chmod{color:var(--edit)}
+.b.read{color:var(--read)}
+.b.delete{color:var(--del)}
+.b.command{color:var(--cmd)}
+.b[class*="git"]{color:var(--del)}
+.b.warn{color:var(--edit);border-style:dashed}
+.b.err{color:var(--del);border-style:dashed}
+.b.ghost{color:var(--inf);border-style:dotted}
+.b.flag{font-weight:650}.b.flag::before{content:"⚑ "}
+.b.flag.high{color:#fff;background:var(--del);border-color:var(--del)}
+.b.flag.medium{color:var(--edit)}.b.flag.low{color:var(--read)}
+.b.tag{color:var(--muted);border-style:solid;font-weight:500}.b.tag::before{content:"#"}
+.stat.flagged b{color:var(--del)}
+.b.src{color:var(--accent)}
+.stat.err{border-color:var(--del);color:var(--del)}
+.when{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;min-width:70px;text-align:right}
+.day{position:sticky;top:-12px;background:var(--bg);padding:10px 0 6px;font-weight:600;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;z-index:1}
+.ev{display:grid;grid-template-columns:62px 84px minmax(0,1fr);gap:10px;padding:6px 10px;border-radius:8px;align-items:baseline;cursor:pointer}
+.ev:hover{background:var(--panel)}
+.ev .t{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ev .p{font-family:var(--mono);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev .p small{font-family:system-ui;color:var(--muted);font-size:12px;margin-left:8px}
+.cmd{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 12px;margin:8px 0}
+.cmd .top{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.cmd .desc{color:var(--text);font-weight:550;font-size:13px}
+pre{font-family:var(--mono);font-size:12px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;overflow:auto;margin:6px 0;white-space:pre-wrap;word-break:break-word;max-height:420px}
+.touched{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.touched span{font-family:var(--mono);font-size:11.5px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;cursor:pointer}
+.touched span:hover{border-color:var(--accent)}
+.sess{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:12px 14px;margin:8px 0;cursor:pointer}
+.sess:hover{border-color:var(--accent)}
+.sess h3{margin:0 0 4px;font-size:14px}
+.sess .meta{font-size:12px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap}
+.d-head{position:sticky;top:0;background:var(--panel);padding:14px 18px 10px;border-bottom:1px solid var(--line);z-index:2}
+.d-head .path{font-family:var(--mono);font-size:13px;word-break:break-all;margin-bottom:8px}
+.d-head .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.d-body{padding:8px 18px 40px}
+.touch{border:1px solid var(--line);border-radius:10px;margin:10px 0;overflow:hidden}
+.touch .th{display:flex;gap:8px;align-items:center;padding:8px 10px;background:var(--panel2);font-size:12px;color:var(--muted);cursor:pointer;flex-wrap:wrap}
+.touch .tb{padding:4px 10px 10px;display:none}
+.touch.open .tb{display:block}
+.diff{font-family:var(--mono);font-size:12px;border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:520px;margin:6px 0}
+.diff div{white-space:pre-wrap;word-break:break-word;padding:0 8px 0 22px;position:relative;min-height:1.4em}
+.diff div::before{position:absolute;left:7px;color:var(--muted)}
+.diff .a{background:var(--addbg)}.diff .a::before{content:"+"}
+.diff .r{background:var(--delbg)}.diff .r::before{content:"−"}
+.diff .c{color:var(--muted)}
+.diff .gap{color:var(--muted);font-style:italic;padding-left:8px}
+.empty{color:var(--muted);text-align:center;padding:60px 20px}
+.muted{color:var(--muted)}
+.close{margin-left:auto}
+.legend{font-size:12px;color:var(--muted);margin:2px 0 10px}
+@media (max-width:820px){
+  #detail.open{position:fixed;inset:0;width:auto;z-index:10}
+  header,.bar{padding-left:16px;padding-right:16px}#list{padding:12px 16px 40px}
+  .row{grid-template-columns:minmax(0,1fr) auto}.row .when{display:none}
+  .ev{grid-template-columns:52px minmax(0,1fr)}.ev .act{display:none}
+}
+</style>
+</head>
+<body>
+<div style="padding:7px 20px;background:var(--panel2);border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)">Demo with made-up history from two machines. <a style="color:var(--accent)" href="https://github.com/Ryan6795/ai-touches">Get AI Touch Tracker</a> to see your own.</div>
+<header>
+  <h1><span class="dot"></span>AI Touch Tracker</h1>
+  <div class="stats" id="stats"></div>
+</header>
+<div class="bar">
+  <div class="tabs" id="tabs">
+    <button data-v="files" class="on">Files</button>
+    <button data-v="timeline">Timeline</button>
+    <button data-v="commands">Commands</button>
+    <button data-v="sessions">Sessions</button>
+  </div>
+  <input type="search" id="q" placeholder="Filter by path, command, session…">
+  <select id="range">
+    <option value="0">All time</option><option value="1">Last 24h</option>
+    <option value="7">Last 7 days</option><option value="30">Last 30 days</option>
+  </select>
+  <select id="tag" hidden><option value="">All tags</option></select>
+  <select id="source" hidden><option value="">All machines</option></select>
+  <select id="session"><option value="">All sessions</option></select>
+  <label class="chk"><input type="checkbox" id="reads"> Include reads</label>
+  <label class="chk"><input type="checkbox" id="inferred" checked> Shell-inferred</label>
+  <label class="chk"><input type="checkbox" id="temp"> Temp files</label>
+  <span class="spacer"></span>
+  <label class="chk"><input type="checkbox" id="live" checked> Live</label>
+  <button class="iconbtn" id="theme" title="Toggle theme">◐</button>
+</div>
+<main>
+  <div id="list"></div>
+  <aside id="detail"></aside>
+</main>
+<script>window.BOOT=null;
+const DEMO=(()=>{const d={"summary":{"refresh":5,"sources":[{"name":"laptop","kind":"local","home":"/home/demo","syncing":false,"where":"this machine","live":true,"error":"","lastSync":1795883567.0},{"name":"build-server","kind":"ssh","home":"/home/ci","syncing":false,"where":"ci@build-server","live":true,"error":"","lastSync":1795883567.0}],"events":[{"id":0,"ts":"2026-11-24T09:12:43.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Read","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_00","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/src/app.js","action":"read","inferred":false,"tags":["git"]},{"id":1,"ts":"2026-11-24T09:13:40.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Read","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_01","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/src/style.css","action":"read","inferred":false,"tags":["git"]},{"id":2,"ts":"2026-11-24T09:14:54.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Write","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_02","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/src/theme.js","action":"write","inferred":false,"lines":14,"tags":["git"]},{"id":3,"ts":"2026-11-24T09:16:25.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Edit","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_03","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/src/style.css","action":"edit","inferred":false,"added":8,"removed":6,"tags":["git"]},{"id":4,"ts":"2026-11-24T09:18:13.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Edit","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_04","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/src/app.js","action":"edit","inferred":false,"added":5,"removed":2,"tags":["git"]},{"id":5,"ts":"2026-11-24T09:20:18.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_05","cwd":"/home/demo/git/notes-app","status":"ok","path":"","action":"command","inferred":false,"command":"npm install --save-dev vitest jsdom","description":"Install test runner"},{"id":6,"ts":"2026-11-24T09:22:40.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Write","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_06","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/test/theme.test.js","action":"write","inferred":false,"lines":11,"tags":["git"]},{"id":7,"ts":"2026-11-24T09:25:19.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_07","cwd":"/home/demo/git/notes-app","status":"ok","path":"","action":"command","inferred":false,"command":"npx vitest run","description":"Run tests"},{"id":8,"ts":"2026-11-24T09:28:15.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_08","cwd":"/home/demo/git/notes-app","status":"ok","path":"","action":"command","inferred":false,"command":"rm -rf dist && npm run build > build.log 2>&1","description":"Clean build","flags":[{"name":"destructive","severity":"medium"}]},{"id":9,"ts":"2026-11-24T09:28:15.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_08","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/dist","action":"delete","inferred":true,"command":"rm -rf dist && npm run build > build.log 2>&1","description":"Clean build","tags":["git"],"flags":[{"name":"destructive","severity":"medium"}]},{"id":10,"ts":"2026-11-24T09:28:15.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_08","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/build.log","action":"write","inferred":true,"command":"rm -rf dist && npm run build > build.log 2>&1","description":"Clean build","lines":1,"tags":["git"],"flags":[{"name":"destructive","severity":"medium"}]},{"id":11,"ts":"2026-11-25T18:41:31.000Z","session":"836bdce5-e150-5e7d-a30f-18d8388590b6","project":"-home-demo","src":"laptop","tool":"Read","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_836bdce5_00","cwd":"/home/demo","status":"ok","path":"/home/demo/.ssh/config","action":"read","inferred":false},{"id":12,"ts":"2026-11-25T18:42:28.000Z","session":"836bdce5-e150-5e7d-a30f-18d8388590b6","project":"-home-demo","src":"laptop","tool":"Edit","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_836bdce5_01","cwd":"/home/demo","status":"ok","path":"/home/demo/.ssh/config","action":"edit","inferred":false,"added":8,"removed":3,"flags":[{"name":"secrets","severity":"high"}]},{"id":13,"ts":"2026-11-25T18:43:42.000Z","session":"836bdce5-e150-5e7d-a30f-18d8388590b6","project":"-home-demo","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_836bdce5_02","cwd":"/home/demo","status":"error","path":"","action":"command","inferred":false,"command":"chmod 600 ~/.ssh/config && ssh -o BatchMode=yes pi true","description":"Fix permissions and test"},{"id":14,"ts":"2026-11-25T18:43:42.000Z","session":"836bdce5-e150-5e7d-a30f-18d8388590b6","project":"-home-demo","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_836bdce5_02","cwd":"/home/demo","status":"error","path":"/home/demo/.ssh/config","action":"chmod","inferred":true,"command":"chmod 600 ~/.ssh/config && ssh -o BatchMode=yes pi true","description":"Fix permissions and test","flags":[{"name":"secrets","severity":"high"}]},{"id":15,"ts":"2026-11-25T18:45:13.000Z","session":"836bdce5-e150-5e7d-a30f-18d8388590b6","project":"-home-demo","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_836bdce5_03","cwd":"/home/demo","status":"ok","path":"","action":"command","inferred":false,"command":"ssh-keyscan 10.0.0.42 >> ~/.ssh/known_hosts","description":"Trust the pi's host key"},{"id":16,"ts":"2026-11-25T18:45:13.000Z","session":"836bdce5-e150-5e7d-a30f-18d8388590b6","project":"-home-demo","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_836bdce5_03","cwd":"/home/demo","status":"ok","path":"/home/demo/.ssh/known_hosts","action":"append","inferred":true,"command":"ssh-keyscan 10.0.0.42 >> ~/.ssh/known_hosts","description":"Trust the pi's host key","flags":[{"name":"secrets","severity":"high"}]},{"id":17,"ts":"2026-11-27T11:06:02.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_00","cwd":"/home/demo/git/scripts","status":"ok","path":"","action":"command","inferred":false,"command":"ls","description":"List scripts"},{"id":18,"ts":"2026-11-27T11:06:59.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_01","cwd":"/home/demo/git/scripts","status":"ok","path":"","action":"command","inferred":false,"command":"rm old-deploy.sh && mv backup.sh backup-db.sh","description":"Remove dead script, rename backup"},{"id":19,"ts":"2026-11-27T11:06:59.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_01","cwd":"/home/demo/git/scripts","status":"ok","path":"/home/demo/git/scripts/old-deploy.sh","action":"delete","inferred":true,"command":"rm old-deploy.sh && mv backup.sh backup-db.sh","description":"Remove dead script, rename backup","tags":["git"]},{"id":20,"ts":"2026-11-27T11:06:59.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_01","cwd":"/home/demo/git/scripts","status":"ok","path":"/home/demo/git/scripts/backup-db.sh","action":"move","inferred":true,"command":"rm old-deploy.sh && mv backup.sh backup-db.sh","description":"Remove dead script, rename backup","tags":["git"]},{"id":21,"ts":"2026-11-27T11:06:59.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_01","cwd":"/home/demo/git/scripts","status":"ok","path":"/home/demo/git/scripts/backup.sh","action":"delete","inferred":true,"command":"rm old-deploy.sh && mv backup.sh backup-db.sh","description":"Remove dead script, rename backup","tags":["git"]},{"id":22,"ts":"2026-11-27T11:08:13.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_02","cwd":"/home/demo/git/scripts","status":"ok","path":"","action":"command","inferred":false,"command":"sed -i 's#/mnt/old#/mnt/photos#' sync-photos.sh","description":"Point at the new mount"},{"id":23,"ts":"2026-11-27T11:08:13.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_02","cwd":"/home/demo/git/scripts","status":"ok","path":"/home/demo/git/scripts/sync-photos.sh","action":"edit","inferred":true,"command":"sed -i 's#/mnt/old#/mnt/photos#' sync-photos.sh","description":"Point at the new mount","added":0,"removed":0,"tags":["git"]},{"id":24,"ts":"2026-11-27T11:09:44.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Read","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_03","cwd":"/home/demo/git/scripts","status":"ok","path":"/home/demo/.bashrc","action":"read","inferred":false},{"id":25,"ts":"2026-11-27T11:11:32.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Edit","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_04","cwd":"/home/demo/git/scripts","status":"ok","path":"/home/demo/.bashrc","action":"edit","inferred":false,"added":3,"removed":2,"flags":[{"name":"shell startup","severity":"medium"}]},{"id":26,"ts":"2026-11-28T14:22:50.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Read","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_00","cwd":"/home/ci/git/api","status":"ok","path":"/home/ci/git/api/.github/workflows/ci.yml","action":"read","inferred":false,"tags":["git"]},{"id":27,"ts":"2026-11-28T14:23:47.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Edit","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_01","cwd":"/home/ci/git/api","status":"ok","path":"/home/ci/git/api/.github/workflows/ci.yml","action":"edit","inferred":false,"added":10,"removed":7,"tags":["git"]},{"id":28,"ts":"2026-11-28T14:25:01.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Write","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_02","cwd":"/home/ci/git/api","status":"ok","path":"/home/ci/git/api/Dockerfile","action":"write","inferred":false,"lines":11,"tags":["git"]},{"id":29,"ts":"2026-11-28T14:26:32.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_03","cwd":"/home/ci/git/api","status":"error","error":"ERROR: failed to solve: failed to fetch cache: dial tcp: lookup cache.internal: no such host","path":"","action":"command","inferred":false,"command":"docker build -t api . 2>&1 | tee build.log","description":"Build image"},{"id":30,"ts":"2026-11-28T14:26:32.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_03","cwd":"/home/ci/git/api","status":"error","error":"ERROR: failed to solve: failed to fetch cache: dial tcp: lookup cache.internal: no such host","path":"/home/ci/git/api/build.log","action":"write","inferred":true,"command":"docker build -t api . 2>&1 | tee build.log","description":"Build image","lines":1,"tags":["git"]},{"id":31,"ts":"2026-11-28T14:28:20.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_04","cwd":"/home/ci/git/api","status":"ok","path":"","action":"command","inferred":false,"command":"echo '10.0.0.5 cache.internal' | sudo tee -a /etc/hosts","description":"Add cache host"},{"id":32,"ts":"2026-11-28T14:28:20.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_04","cwd":"/home/ci/git/api","status":"ok","path":"/etc/hosts","action":"append","inferred":true,"command":"echo '10.0.0.5 cache.internal' | sudo tee -a /etc/hosts","description":"Add cache host","flags":[{"name":"system files","severity":"high"}]},{"id":33,"ts":"2026-11-28T14:30:25.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_05","cwd":"/home/ci/git/api","status":"ok","path":"","action":"command","inferred":false,"command":"docker build -t api . 2>&1 | tee build.log","description":"Build image again"},{"id":34,"ts":"2026-11-28T14:30:25.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_05","cwd":"/home/ci/git/api","status":"ok","path":"/home/ci/git/api/build.log","action":"write","inferred":true,"command":"docker build -t api . 2>&1 | tee build.log","description":"Build image again","lines":1,"tags":["git"]},{"id":35,"ts":"2026-11-28T14:32:47.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_06","cwd":"/home/ci/git/api","status":"ok","path":"","action":"command","inferred":false,"command":"git stash && go mod tidy","description":"Stash local changes, tidy modules"},{"id":36,"ts":"2026-11-28T14:32:47.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_06","cwd":"/home/ci/git/api","status":"ok","path":"/home/ci/git/api","action":"git stash","inferred":true,"command":"git stash && go mod tidy","description":"Stash local changes, tidy modules","tags":["git"]}],"files":[{"src":"laptop","path":"/home/demo/git/notes-app/src/app.js","actions":{"edit":1,"read":1},"sessions":["a1b935f7-b75b-5c79-b23d-35ce87073b26"],"first":"2026-11-24T09:12:43.000Z","last":"2026-11-24T09:18:13.000Z","lastWrite":"2026-11-24T09:18:13.000Z","count":2,"inferredOnly":false,"errors":0,"state":{"exists":true,"mtime":1795511893.5,"size":116}},{"src":"laptop","path":"/home/demo/git/notes-app/src/style.css","actions":{"edit":1,"read":1},"sessions":["a1b935f7-b75b-5c79-b23d-35ce87073b26"],"first":"2026-11-24T09:13:40.000Z","last":"2026-11-24T09:16:25.000Z","lastWrite":"2026-11-24T09:16:25.000Z","count":2,"inferredOnly":false,"errors":0,"state":{"exists":true,"mtime":1795511785.5,"size":164}},{"src":"laptop","path":"/home/demo/git/notes-app/src/theme.js","actions":{"write":1},"sessions":["a1b935f7-b75b-5c79-b23d-35ce87073b26"],"first":"2026-11-24T09:14:54.000Z","last":"2026-11-24T09:14:54.000Z","lastWrite":"2026-11-24T09:14:54.000Z","count":1,"inferredOnly":false,"errors":0,"state":{"exists":true,"mtime":1795684494.0,"size":463}},{"src":"laptop","path":"/home/demo/git/notes-app/test/theme.test.js","actions":{"write":1},"sessions":["a1b935f7-b75b-5c79-b23d-35ce87073b26"],"first":"2026-11-24T09:22:40.000Z","last":"2026-11-24T09:22:40.000Z","lastWrite":"2026-11-24T09:22:40.000Z","count":1,"inferredOnly":false,"errors":0,"state":{"exists":true,"mtime":1795512160.5,"size":311}},{"src":"laptop","path":"/home/demo/git/notes-app/dist","actions":{"delete":1},"sessions":["a1b935f7-b75b-5c79-b23d-35ce87073b26"],"first":"2026-11-24T09:28:15.000Z","last":"2026-11-24T09:28:15.000Z","lastWrite":"2026-11-24T09:28:15.000Z","count":1,"inferredOnly":true,"errors":0,"state":{"exists":false,"size":0}},{"src":"laptop","path":"/home/demo/git/notes-app/build.log","actions":{"write":1},"sessions":["a1b935f7-b75b-5c79-b23d-35ce87073b26"],"first":"2026-11-24T09:28:15.000Z","last":"2026-11-24T09:28:15.000Z","lastWrite":"2026-11-24T09:28:15.000Z","count":1,"inferredOnly":true,"errors":0,"state":{"exists":true,"mtime":1795512495.5,"size":140}},{"src":"laptop","path":"/home/demo/.ssh/config","actions":{"chmod":1,"edit":1,"read":1},"sessions":["836bdce5-e150-5e7d-a30f-18d8388590b6"],"first":"2026-11-25T18:41:31.000Z","last":"2026-11-25T18:43:42.000Z","lastWrite":"2026-11-25T18:42:28.000Z","count":3,"inferredOnly":false,"errors":1,"state":{"exists":true,"mtime":1795632148.5,"size":103}},{"src":"laptop","path":"/home/demo/.ssh/known_hosts","actions":{"append":1},"sessions":["836bdce5-e150-5e7d-a30f-18d8388590b6"],"first":"2026-11-25T18:45:13.000Z","last":"2026-11-25T18:45:13.000Z","lastWrite":"2026-11-25T18:45:13.000Z","count":1,"inferredOnly":true,"errors":0,"state":{"exists":true,"mtime":1795632313.5,"size":90}},{"src":"laptop","path":"/home/demo/git/scripts/old-deploy.sh","actions":{"delete":1},"sessions":["ae217167-ef02-5967-a672-9b5261a5a01a"],"first":"2026-11-27T11:06:59.000Z","last":"2026-11-27T11:06:59.000Z","lastWrite":"2026-11-27T11:06:59.000Z","count":1,"inferredOnly":true,"errors":0,"state":{"exists":false,"size":0}},{"src":"laptop","path":"/home/demo/git/scripts/backup-db.sh","actions":{"move":1},"sessions":["ae217167-ef02-5967-a672-9b5261a5a01a"],"first":"2026-11-27T11:06:59.000Z","last":"2026-11-27T11:06:59.000Z","lastWrite":"2026-11-27T11:06:59.000Z","count":1,"inferredOnly":true,"errors":0,"state":{"exists":true,"mtime":1795777619.5,"size":58}},{"src":"laptop","path":"/home/demo/git/scripts/backup.sh","actions":{"delete":1},"sessions":["ae217167-ef02-5967-a672-9b5261a5a01a"],"first":"2026-11-27T11:06:59.000Z","last":"2026-11-27T11:06:59.000Z","lastWrite":"2026-11-27T11:06:59.000Z","count":1,"inferredOnly":true,"errors":0,"state":{"exists":false,"size":0}},{"src":"laptop","path":"/home/demo/git/scripts/sync-photos.sh","actions":{"edit":1},"sessions":["ae217167-ef02-5967-a672-9b5261a5a01a"],"first":"2026-11-27T11:08:13.000Z","last":"2026-11-27T11:08:13.000Z","lastWrite":"2026-11-27T11:08:13.000Z","count":1,"inferredOnly":true,"errors":0,"state":{"exists":true,"mtime":1795777693.5,"size":44}},{"src":"laptop","path":"/home/demo/.bashrc","actions":{"edit":1,"read":1},"sessions":["ae217167-ef02-5967-a672-9b5261a5a01a"],"first":"2026-11-27T11:09:44.000Z","last":"2026-11-27T11:11:32.000Z","lastWrite":"2026-11-27T11:11:32.000Z","count":2,"inferredOnly":false,"errors":0,"state":{"exists":true,"mtime":1795777892.5,"size":57}},{"src":"build-server","path":"/home/ci/git/api/.github/workflows/ci.yml","actions":{"edit":1,"read":1},"sessions":["e8462835-5023-5126-a77a-a8a47ee1018e"],"first":"2026-11-28T14:22:50.000Z","last":"2026-11-28T14:23:47.000Z","lastWrite":"2026-11-28T14:23:47.000Z","count":2,"inferredOnly":false,"errors":0,"state":{"exists":true,"mtime":1795875827.5,"size":189}},{"src":"build-server","path":"/home/ci/git/api/Dockerfile","actions":{"write":1},"sessions":["e8462835-5023-5126-a77a-a8a47ee1018e"],"first":"2026-11-28T14:25:01.000Z","last":"2026-11-28T14:25:01.000Z","lastWrite":"2026-11-28T14:25:01.000Z","count":1,"inferredOnly":false,"errors":0,"state":{"exists":true,"mtime":1795875901.5,"size":205}},{"src":"build-server","path":"/home/ci/git/api/build.log","actions":{"write":2},"sessions":["e8462835-5023-5126-a77a-a8a47ee1018e"],"first":"2026-11-28T14:26:32.000Z","last":"2026-11-28T14:30:25.000Z","lastWrite":"2026-11-28T14:30:25.000Z","count":2,"inferredOnly":true,"errors":1,"state":{"exists":true,"mtime":1795876225.5,"size":31}},{"src":"build-server","path":"/etc/hosts","actions":{"append":1},"sessions":["e8462835-5023-5126-a77a-a8a47ee1018e"],"first":"2026-11-28T14:28:20.000Z","last":"2026-11-28T14:28:20.000Z","lastWrite":"2026-11-28T14:28:20.000Z","count":1,"inferredOnly":true,"errors":0,"state":{"exists":true,"mtime":1795876100.5,"size":44}},{"src":"build-server","path":"/home/ci/git/api","actions":{"git stash":1},"sessions":["e8462835-5023-5126-a77a-a8a47ee1018e"],"first":"2026-11-28T14:32:47.000Z","last":"2026-11-28T14:32:47.000Z","lastWrite":"2026-11-28T14:32:47.000Z","count":1,"inferredOnly":true,"errors":0,"state":{"exists":true,"mtime":1795876367.5,"size":4096,"isDir":true}}],"sessions":[{"id":"836bdce5-e150-5e7d-a30f-18d8388590b6","src":"laptop","title":"Set up SSH for the Raspberry Pi","lastPrompt":"add an ssh alias for the pi at 10.0.0.42","cwds":["/home/demo"],"project":"-home-demo","start":"2026-11-25T18:41:31.000Z","end":"2026-11-25T18:45:13.000Z","count":6},{"id":"a1b935f7-b75b-5c79-b23d-35ce87073b26","src":"laptop","title":"Add dark mode to notes app","lastPrompt":"add a dark mode toggle that remembers the choice","cwds":["/home/demo/git/notes-app"],"project":"-home-demo-git-notes-app","start":"2026-11-24T09:12:43.000Z","end":"2026-11-24T09:28:15.000Z","count":11},{"id":"ae217167-ef02-5967-a672-9b5261a5a01a","src":"laptop","title":"Tidy up old scripts","lastPrompt":"clean up the scripts folder, the deploy one is dead","cwds":["/home/demo/git/scripts"],"project":"-home-demo-git-scripts","start":"2026-11-27T11:06:02.000Z","end":"2026-11-27T11:11:32.000Z","count":9},{"id":"e8462835-5023-5126-a77a-a8a47ee1018e","src":"build-server","title":"Speed up the CI build","lastPrompt":"ci takes 9 minutes, make it faster","cwds":["/home/ci/git/api"],"project":"-home-ci-git-api","start":"2026-11-28T14:22:50.000Z","end":"2026-11-28T14:32:47.000Z","count":11}]},"events":{"0":{"id":0,"ts":"2026-11-24T09:12:43.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Read","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_00","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/src/app.js","action":"read","inferred":false,"detail":{},"tags":["git"]},"1":{"id":1,"ts":"2026-11-24T09:13:40.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Read","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_01","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/src/style.css","action":"read","inferred":false,"detail":{},"tags":["git"]},"2":{"id":2,"ts":"2026-11-24T09:14:54.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Write","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_02","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/src/theme.js","action":"write","inferred":false,"detail":{"content":"const KEY = \"theme\";\n\nexport function initTheme() {\n  const saved = localStorage.getItem(KEY);\n  const dark = saved ? saved === \"dark\" : matchMedia(\"(prefers-color-scheme: dark)\").matches;\n  document.documentElement.dataset.theme = dark ? \"dark\" : \"light\";\n}\n\nexport function toggleTheme() {\n  const next = document.documentElement.dataset.theme === \"dark\" ? \"light\" : \"dark\";\n  document.documentElement.dataset.theme = next;\n  localStorage.setItem(KEY, next);\n}\n"},"tags":["git"]},"3":{"id":3,"ts":"2026-11-24T09:16:25.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Edit","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_03","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/src/style.css","action":"edit","inferred":false,"detail":{"edits":[{"old":"body {\n  font: 15px system-ui;\n  background: #fff;\n  color: #222;\n}\n","new":":root { --bg: #fff; --fg: #222; }\n[data-theme=dark] { --bg: #16181d; --fg: #e6e6e6; }\nbody {\n  font: 15px system-ui;\n  background: var(--bg);\n  color: var(--fg);\n}\n","all":false}]},"tags":["git"]},"4":{"id":4,"ts":"2026-11-24T09:18:13.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Edit","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_04","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/src/app.js","action":"edit","inferred":false,"detail":{"edits":[{"old":"import { render } from \"./render.js\";\n","new":"import { render } from \"./render.js\";\nimport { initTheme } from \"./theme.js\";\n\ninitTheme();\n","all":false}]},"tags":["git"]},"5":{"id":5,"ts":"2026-11-24T09:20:18.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_05","cwd":"/home/demo/git/notes-app","status":"ok","path":"","action":"command","inferred":false,"command":"npm install --save-dev vitest jsdom","description":"Install test runner","detail":{"output":"added 84 packages in 6s"}},"6":{"id":6,"ts":"2026-11-24T09:22:40.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Write","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_06","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/test/theme.test.js","action":"write","inferred":false,"detail":{"content":"import { describe, it, expect } from \"vitest\";\nimport { toggleTheme } from \"../src/theme.js\";\n\ndescribe(\"toggleTheme\", () => {\n  it(\"flips light to dark\", () => {\n    document.documentElement.dataset.theme = \"light\";\n    toggleTheme();\n    expect(document.documentElement.dataset.theme).toBe(\"dark\");\n  });\n});\n"},"tags":["git"]},"7":{"id":7,"ts":"2026-11-24T09:25:19.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_07","cwd":"/home/demo/git/notes-app","status":"ok","path":"","action":"command","inferred":false,"command":"npx vitest run","description":"Run tests","detail":{"output":" \u2713 test/theme.test.js (1 test) 4ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)"}},"8":{"id":8,"ts":"2026-11-24T09:28:15.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_08","cwd":"/home/demo/git/notes-app","status":"ok","path":"","action":"command","inferred":false,"command":"rm -rf dist && npm run build > build.log 2>&1","description":"Clean build","detail":{"output":""},"flags":[{"name":"destructive","severity":"medium"}]},"9":{"id":9,"ts":"2026-11-24T09:28:15.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_08","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/dist","action":"delete","inferred":true,"command":"rm -rf dist && npm run build > build.log 2>&1","description":"Clean build","detail":{},"tags":["git"],"flags":[{"name":"destructive","severity":"medium"}]},"10":{"id":10,"ts":"2026-11-24T09:28:15.000Z","session":"a1b935f7-b75b-5c79-b23d-35ce87073b26","project":"-home-demo-git-notes-app","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_a1b935f7_08","cwd":"/home/demo/git/notes-app","status":"ok","path":"/home/demo/git/notes-app/build.log","action":"write","inferred":true,"command":"rm -rf dist && npm run build > build.log 2>&1","description":"Clean build","detail":{},"tags":["git"],"flags":[{"name":"destructive","severity":"medium"}]},"11":{"id":11,"ts":"2026-11-25T18:41:31.000Z","session":"836bdce5-e150-5e7d-a30f-18d8388590b6","project":"-home-demo","src":"laptop","tool":"Read","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_836bdce5_00","cwd":"/home/demo","status":"ok","path":"/home/demo/.ssh/config","action":"read","inferred":false,"detail":{}},"12":{"id":12,"ts":"2026-11-25T18:42:28.000Z","session":"836bdce5-e150-5e7d-a30f-18d8388590b6","project":"-home-demo","src":"laptop","tool":"Edit","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_836bdce5_01","cwd":"/home/demo","status":"ok","path":"/home/demo/.ssh/config","action":"edit","inferred":false,"detail":{"edits":[{"old":"Host *\n  AddKeysToAgent yes\n","new":"Host pi\n  HostName 10.0.0.42\n  User demo\n  IdentityFile ~/.ssh/id_ed25519\n\nHost *\n  AddKeysToAgent yes\n","all":false}]},"flags":[{"name":"secrets","severity":"high"}]},"13":{"id":13,"ts":"2026-11-25T18:43:42.000Z","session":"836bdce5-e150-5e7d-a30f-18d8388590b6","project":"-home-demo","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_836bdce5_02","cwd":"/home/demo","status":"error","path":"","action":"command","inferred":false,"command":"chmod 600 ~/.ssh/config && ssh -o BatchMode=yes pi true","description":"Fix permissions and test","detail":{"output":""}},"14":{"id":14,"ts":"2026-11-25T18:43:42.000Z","session":"836bdce5-e150-5e7d-a30f-18d8388590b6","project":"-home-demo","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_836bdce5_02","cwd":"/home/demo","status":"error","path":"/home/demo/.ssh/config","action":"chmod","inferred":true,"command":"chmod 600 ~/.ssh/config && ssh -o BatchMode=yes pi true","description":"Fix permissions and test","detail":{},"flags":[{"name":"secrets","severity":"high"}]},"15":{"id":15,"ts":"2026-11-25T18:45:13.000Z","session":"836bdce5-e150-5e7d-a30f-18d8388590b6","project":"-home-demo","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_836bdce5_03","cwd":"/home/demo","status":"ok","path":"","action":"command","inferred":false,"command":"ssh-keyscan 10.0.0.42 >> ~/.ssh/known_hosts","description":"Trust the pi's host key","detail":{"output":"# 10.0.0.42:22 SSH-2.0-OpenSSH_9.9"}},"16":{"id":16,"ts":"2026-11-25T18:45:13.000Z","session":"836bdce5-e150-5e7d-a30f-18d8388590b6","project":"-home-demo","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_836bdce5_03","cwd":"/home/demo","status":"ok","path":"/home/demo/.ssh/known_hosts","action":"append","inferred":true,"command":"ssh-keyscan 10.0.0.42 >> ~/.ssh/known_hosts","description":"Trust the pi's host key","detail":{},"flags":[{"name":"secrets","severity":"high"}]},"17":{"id":17,"ts":"2026-11-27T11:06:02.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_00","cwd":"/home/demo/git/scripts","status":"ok","path":"","action":"command","inferred":false,"command":"ls","description":"List scripts","detail":{"output":"backup.sh\nold-deploy.sh\nsync-photos.sh"}},"18":{"id":18,"ts":"2026-11-27T11:06:59.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_01","cwd":"/home/demo/git/scripts","status":"ok","path":"","action":"command","inferred":false,"command":"rm old-deploy.sh && mv backup.sh backup-db.sh","description":"Remove dead script, rename backup","detail":{"output":"rm 'old-deploy.sh'"}},"19":{"id":19,"ts":"2026-11-27T11:06:59.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_01","cwd":"/home/demo/git/scripts","status":"ok","path":"/home/demo/git/scripts/old-deploy.sh","action":"delete","inferred":true,"command":"rm old-deploy.sh && mv backup.sh backup-db.sh","description":"Remove dead script, rename backup","detail":{},"tags":["git"]},"20":{"id":20,"ts":"2026-11-27T11:06:59.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_01","cwd":"/home/demo/git/scripts","status":"ok","path":"/home/demo/git/scripts/backup-db.sh","action":"move","inferred":true,"command":"rm old-deploy.sh && mv backup.sh backup-db.sh","description":"Remove dead script, rename backup","detail":{},"tags":["git"]},"21":{"id":21,"ts":"2026-11-27T11:06:59.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_01","cwd":"/home/demo/git/scripts","status":"ok","path":"/home/demo/git/scripts/backup.sh","action":"delete","inferred":true,"command":"rm old-deploy.sh && mv backup.sh backup-db.sh","description":"Remove dead script, rename backup","detail":{},"tags":["git"]},"22":{"id":22,"ts":"2026-11-27T11:08:13.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_02","cwd":"/home/demo/git/scripts","status":"ok","path":"","action":"command","inferred":false,"command":"sed -i 's#/mnt/old#/mnt/photos#' sync-photos.sh","description":"Point at the new mount","detail":{"output":""}},"23":{"id":23,"ts":"2026-11-27T11:08:13.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_02","cwd":"/home/demo/git/scripts","status":"ok","path":"/home/demo/git/scripts/sync-photos.sh","action":"edit","inferred":true,"command":"sed -i 's#/mnt/old#/mnt/photos#' sync-photos.sh","description":"Point at the new mount","detail":{},"tags":["git"]},"24":{"id":24,"ts":"2026-11-27T11:09:44.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Read","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_03","cwd":"/home/demo/git/scripts","status":"ok","path":"/home/demo/.bashrc","action":"read","inferred":false,"detail":{}},"25":{"id":25,"ts":"2026-11-27T11:11:32.000Z","session":"ae217167-ef02-5967-a672-9b5261a5a01a","project":"-home-demo-git-scripts","src":"laptop","tool":"Edit","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_ae217167_04","cwd":"/home/demo/git/scripts","status":"ok","path":"/home/demo/.bashrc","action":"edit","inferred":false,"detail":{"edits":[{"old":"export EDITOR=nano\n","new":"export EDITOR=nano\nexport PATH=\"$HOME/git/scripts:$PATH\"\n","all":false}]},"flags":[{"name":"shell startup","severity":"medium"}]},"26":{"id":26,"ts":"2026-11-28T14:22:50.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Read","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_00","cwd":"/home/ci/git/api","status":"ok","path":"/home/ci/git/api/.github/workflows/ci.yml","action":"read","inferred":false,"detail":{},"tags":["git"]},"27":{"id":27,"ts":"2026-11-28T14:23:47.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Edit","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_01","cwd":"/home/ci/git/api","status":"ok","path":"/home/ci/git/api/.github/workflows/ci.yml","action":"edit","inferred":false,"detail":{"edits":[{"old":"jobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: go test ./...\n","new":"jobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-go@v5\n        with:\n          cache: true\n      - run: go test -race ./...\n","all":false}]},"tags":["git"]},"28":{"id":28,"ts":"2026-11-28T14:25:01.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Write","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_02","cwd":"/home/ci/git/api","status":"ok","path":"/home/ci/git/api/Dockerfile","action":"write","inferred":false,"detail":{"content":"FROM golang:1.26 AS build\nWORKDIR /src\nCOPY go.* ./\nRUN go mod download\nCOPY . .\nRUN CGO_ENABLED=0 go build -o /api ./cmd/api\n\nFROM gcr.io/distroless/static\nCOPY --from=build /api /api\nENTRYPOINT [\"/api\"]\n"},"tags":["git"]},"29":{"id":29,"ts":"2026-11-28T14:26:32.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_03","cwd":"/home/ci/git/api","status":"error","error":"ERROR: failed to solve: failed to fetch cache: dial tcp: lookup cache.internal: no such host","path":"","action":"command","inferred":false,"command":"docker build -t api . 2>&1 | tee build.log","description":"Build image","detail":{"output":"ERROR: failed to solve: failed to fetch cache: dial tcp: lookup cache.internal: no such host"}},"30":{"id":30,"ts":"2026-11-28T14:26:32.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_03","cwd":"/home/ci/git/api","status":"error","error":"ERROR: failed to solve: failed to fetch cache: dial tcp: lookup cache.internal: no such host","path":"/home/ci/git/api/build.log","action":"write","inferred":true,"command":"docker build -t api . 2>&1 | tee build.log","description":"Build image","detail":{},"tags":["git"]},"31":{"id":31,"ts":"2026-11-28T14:28:20.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_04","cwd":"/home/ci/git/api","status":"ok","path":"","action":"command","inferred":false,"command":"echo '10.0.0.5 cache.internal' | sudo tee -a /etc/hosts","description":"Add cache host","detail":{"output":"10.0.0.5 cache.internal"}},"32":{"id":32,"ts":"2026-11-28T14:28:20.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_04","cwd":"/home/ci/git/api","status":"ok","path":"/etc/hosts","action":"append","inferred":true,"command":"echo '10.0.0.5 cache.internal' | sudo tee -a /etc/hosts","description":"Add cache host","detail":{},"flags":[{"name":"system files","severity":"high"}]},"33":{"id":33,"ts":"2026-11-28T14:30:25.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_05","cwd":"/home/ci/git/api","status":"ok","path":"","action":"command","inferred":false,"command":"docker build -t api . 2>&1 | tee build.log","description":"Build image again","detail":{"output":"Successfully tagged api:latest"}},"34":{"id":34,"ts":"2026-11-28T14:30:25.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_05","cwd":"/home/ci/git/api","status":"ok","path":"/home/ci/git/api/build.log","action":"write","inferred":true,"command":"docker build -t api . 2>&1 | tee build.log","description":"Build image again","detail":{},"tags":["git"]},"35":{"id":35,"ts":"2026-11-28T14:32:47.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_06","cwd":"/home/ci/git/api","status":"ok","path":"","action":"command","inferred":false,"command":"git stash && go mod tidy","description":"Stash local changes, tidy modules","detail":{"output":""}},"36":{"id":36,"ts":"2026-11-28T14:32:47.000Z","session":"e8462835-5023-5126-a77a-a8a47ee1018e","project":"-home-ci-git-api","src":"build-server","tool":"Bash","model":"claude-opus-5-5","sidechain":false,"toolUseId":"toolu_e8462835_06","cwd":"/home/ci/git/api","status":"ok","path":"/home/ci/git/api","action":"git stash","inferred":true,"command":"git stash && go mod tidy","description":"Stash local changes, tidy modules","detail":{},"tags":["git"]}},"current":{"laptop\u0000/home/demo/git/notes-app/src/theme.js":{"text":"const KEY = \"theme\";\n\nexport function initTheme() {\n  const saved = localStorage.getItem(KEY);\n  const dark = saved ? saved === \"dark\" : matchMedia(\"(prefers-color-scheme: dark)\").matches;\n  document.documentElement.dataset.theme = dark ? \"dark\" : \"light\";\n}\n\nexport function toggleTheme() {\n  const next = document.documentElement.dataset.theme === \"dark\" ? \"light\" : \"dark\";\n  document.documentElement.dataset.theme = next;\n  localStorage.setItem(KEY, next);\n}\n\nexport const themes = [\"light\", \"dark\"];\n","size":463},"laptop\u0000/home/demo/git/notes-app/src/style.css":{"text":":root { --bg: #fff; --fg: #222; }\n[data-theme=dark] { --bg: #16181d; --fg: #e6e6e6; }\nbody {\n  font: 15px system-ui;\n  background: var(--bg);\n  color: var(--fg);\n}\n","size":164},"laptop\u0000/home/demo/git/notes-app/src/app.js":{"text":"import { render } from \"./render.js\";\nimport { initTheme } from \"./theme.js\";\n\ninitTheme();\n\nrender(document.body);\n","size":116},"laptop\u0000/home/demo/git/notes-app/test/theme.test.js":{"text":"import { describe, it, expect } from \"vitest\";\nimport { toggleTheme } from \"../src/theme.js\";\n\ndescribe(\"toggleTheme\", () => {\n  it(\"flips light to dark\", () => {\n    document.documentElement.dataset.theme = \"light\";\n    toggleTheme();\n    expect(document.documentElement.dataset.theme).toBe(\"dark\");\n  });\n});\n","size":311},"laptop\u0000/home/demo/git/notes-app/build.log":{"text":"> notes-app@1.4.0 build\n> vite build\n\n\u2713 23 modules transformed.\ndist/index.html  0.41 kB\ndist/assets/index.js  9.12 kB\n\u2713 built in 412ms\n","size":140},"laptop\u0000/home/demo/git/notes-app/src":{"dir":[]},"laptop\u0000/home/demo/.ssh/config":{"text":"Host pi\n  HostName 10.0.0.42\n  User demo\n  IdentityFile ~/.ssh/id_ed25519\n\nHost *\n  AddKeysToAgent yes\n","size":103},"laptop\u0000/home/demo/.ssh/known_hosts":{"text":"10.0.0.42 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoKeyNotRealxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n","size":90},"laptop\u0000/home/demo/git/scripts/backup-db.sh":{"text":"#!/bin/sh\npg_dump notes > ~/backups/notes-$(date +%F).sql\n","size":58},"laptop\u0000/home/demo/git/scripts/sync-photos.sh":{"text":"#!/bin/sh\nrsync -a /mnt/photos/ ~/Pictures/\n","size":44},"laptop\u0000/home/demo/.bashrc":{"text":"export EDITOR=nano\nexport PATH=\"$HOME/git/scripts:$PATH\"\n","size":57},"build-server\u0000/home/ci/git/api/.github/workflows/ci.yml":{"text":"jobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-go@v5\n        with:\n          cache: true\n      - run: go test -race ./...\n","size":189},"build-server\u0000/home/ci/git/api/Dockerfile":{"text":"FROM golang:1.26 AS build\nWORKDIR /src\nCOPY go.* ./\nRUN go mod download\nCOPY . .\nRUN CGO_ENABLED=0 go build -o /api ./cmd/api\n\nFROM gcr.io/distroless/static\nCOPY --from=build /api /api\nENTRYPOINT [\"/api\"]\n","size":205},"build-server\u0000/home/ci/git/api/build.log":{"text":"Successfully tagged api:latest\n","size":31},"build-server\u0000/etc/hosts":{"text":"127.0.0.1 localhost\n10.0.0.5 cache.internal\n","size":44},"build-server\u0000/home/ci/git/api/go.sum":{"text":"github.com/google/uuid v1.6.0 h1:...\n","size":37},"build-server\u0000/home/ci/git/api":{"dir":[".github","Dockerfile","build.log","cmd","go.mod","go.sum"]}}},off=Date.now()-1795883567.0*1000-15*60e3,iso=/^\d{4}-\d\d-\d\dT[\d:.]+Z$/;
+  const shift=o=>{if(Array.isArray(o))return o.map(shift);if(o&&typeof o=="object"){for(const k in o){const v=o[k];
+    if(typeof v=="string"&&iso.test(v))o[k]=new Date(Date.parse(v)+off).toISOString();
+    else if((k=="mtime"||k=="lastSync")&&typeof v=="number")o[k]=v+off/1000;else shift(v)}}return o};
+  return shift(d)})();
+window.fetch=async u=>{const q=new URL(u,location.href),p=q.pathname,s=q.searchParams;
+  const body=p.endsWith("/api/event")?DEMO.events[s.get("id")]
+    :p.endsWith("/api/current")?(DEMO.current[s.get("src")+"\0"+s.get("path")]||{missing:true})
+    :structuredClone(DEMO.summary);
+  return new Response(JSON.stringify(body),{headers:{"Content-Type":"application/json"}})};</script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store={get(k,d){try{const v=localStorage.getItem("att."+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem("att."+k,JSON.stringify(v))}catch{}}};
+let D=null, view=store.get("view","files"), selPath=null, collapsed=new Set(store.get("collapsed",[]));
+const WRITE_ACTS=new Set(["write","edit","create","copy","append","move","delete","chmod","link"]);
+const ui={q:$("#q"),range:$("#range"),tag:$("#tag"),source:$("#source"),session:$("#session"),reads:$("#reads"),inferred:$("#inferred"),temp:$("#temp"),live:$("#live")};
+for(const k of ["reads","inferred","temp","live"]) ui[k].checked=store.get(k,ui[k].checked);
+ui.range.value=store.get("range","0");
+
+const theme=store.get("theme",null); if(theme) document.documentElement.dataset.theme=theme;
+$("#theme").onclick=()=>{const dark=matchMedia("(prefers-color-scheme: dark)").matches;
+  const cur=document.documentElement.dataset.theme||(dark?"dark":"light"); const nx=cur==="dark"?"light":"dark";
+  document.documentElement.dataset.theme=nx; store.set("theme",nx);};
+
+const srcOf=n=>D?.sources.find(s=>s.name===n);
+const multi=()=>D&&D.sources.length>1;
+function home(p,src){const h=srcOf(src||"local")?.home;return p&&h&&p.startsWith(h)?"~"+p.slice(h.length):p}
+function isTemp(p){return /^\/tmp\/|^\/var\/tmp\/|\\AppData\\Local\\Temp\\|^[A-Z]:\\Windows\\Temp\\/i.test(p||"")}
+const sepOf=p=>/^[A-Za-z]:\\|^\\\\/.test(p)?"\\":"/";
+function dirOf(p){const s=sepOf(p),i=p.replace(/[\\/]+$/,"").lastIndexOf(s);return i<=0?p.slice(0,i+1)||s:i===2&&p[1]===":"?p.slice(0,3):p.slice(0,i)}
+const fkey=(src,p)=>src+"\u0001"+p;
+const srcBadge=src=>multi()?`<span class="b src">${esc(src)}</span>`:"";
+function rel(ts){if(!ts)return"";const s=(Date.now()-Date.parse(ts))/1000;
+  if(s<60)return"just now";if(s<3600)return Math.floor(s/60)+"m ago";if(s<86400)return Math.floor(s/3600)+"h ago";
+  if(s<86400*30)return Math.floor(s/86400)+"d ago";return new Date(ts).toLocaleDateString()}
+const clock=ts=>new Date(ts).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+const dayName=ts=>{const d=new Date(ts),t=new Date();const y=new Date(t-864e5);
+  if(d.toDateString()===t.toDateString())return"Today";if(d.toDateString()===y.toDateString())return"Yesterday";
+  return d.toLocaleDateString([], {weekday:"long",month:"short",day:"numeric"})};
+const sessTitle=id=>{const s=D.sessions.find(x=>x.id===id);return s?.title||s?.lastPrompt?.slice(0,60)||id.slice(0,8)};
+
+function evPass(e){
+  const days=+ui.range.value; if(days&&Date.now()-Date.parse(e.ts)>days*864e5)return false;
+  if(ui.source.value&&e.src!==ui.source.value)return false;
+  if(ui.tag.value&&!(e.tags||[]).includes(ui.tag.value))return false;
+  if(ui.session.value&&e.session!==ui.session.value)return false;
+  if(e.action==="read"&&!ui.reads.checked)return false;
+  if(e.inferred&&!ui.inferred.checked)return false;
+  if(e.path&&isTemp(e.path)&&!ui.temp.checked)return false;
+  const q=ui.q.value.trim().toLowerCase();
+  if(q){const hay=[e.path,e.command,e.description,sessTitle(e.session),e.tool,e.src,...(e.tags||[]),...(e.flags||[]).map(f=>f.name)].join(" ").toLowerCase();
+    if(!q.split(/\s+/).every(w=>hay.includes(w)))return false}
+  return true;
+}
+
+const SEV={low:1,medium:2,high:3};
+function flagBadges(flags){const m=new Map();for(const f of flags||[])if(!m.has(f.name)||SEV[f.severity]>SEV[m.get(f.name)])m.set(f.name,f.severity);
+  return [...m].sort((a,b)=>SEV[b[1]]-SEV[a[1]]).map(([n,s])=>`<span class="b flag ${esc(s)}" title="${esc(s)} · from a rule">${esc(n)}</span>`).join("")}
+const tagBadges=tags=>[...new Set(tags||[])].map(t=>`<span class="b tag">${esc(t)}</span>`).join("");
+function fileRows(){
+  const by=new Map();
+  for(const e of D.events){ if(!e.path||!evPass(e))continue;
+    const k=fkey(e.src,e.path); let f=by.get(k); if(!f){f={src:e.src,path:e.path,acts:{},last:e.ts,lastWrite:null,errors:0,direct:false,events:[],flags:[],tags:[]};by.set(k,f)}
+    f.acts[e.action]=(f.acts[e.action]||0)+1; f.last=e.ts; f.events.push(e); if(!e.inferred)f.direct=true; f.flags.push(...(e.flags||[])); f.tags.push(...(e.tags||[]));
+    if(e.status==="error")f.errors++; else if(e.action!=="read")f.lastWrite=e.ts;}
+  const meta=new Map(D.files.map(f=>[fkey(f.src,f.path),f]));
+  for(const f of by.values()){f.state=meta.get(fkey(f.src,f.path))?.state||{};f.drift=driftOf(f)}
+  return [...by.values()];
+}
+function driftOf(f){const lw=f.lastWrite, st=f.state;
+  if(!lw||st.unknown) return null;
+  if(!st.exists) return f.acts.delete||f.acts.move?null:"missing";
+  if(st.isDir) return null;
+  return st.mtime*1000>Date.parse(lw)+5000?"changed":null}
+
+function badges(acts){return Object.entries(acts).sort((a,b)=>b[1]-a[1]).map(([a,n])=>`<span class="b ${esc(a)}">${esc(a)}${n>1?" ×"+n:""}</span>`).join("")}
+
+function renderStats(){
+  const all=D.events.filter(evPass), rows=fileRows();
+  const mod=rows.filter(r=>Object.keys(r.acts).some(a=>WRITE_ACTS.has(a)||a.startsWith("git")));
+  const cmds=all.filter(e=>e.action==="command").length;
+  const sess=new Set(all.map(e=>e.session)).size;
+  const drift=rows.filter(r=>r.drift==="changed").length, miss=rows.filter(r=>r.drift==="missing").length, flagged=rows.filter(r=>r.flags.length).length;
+  $("#stats").innerHTML=`
+    ${flagged?`<span class="stat click flagged" data-q="flagged" title="Files a flag rule matched"><b>${flagged}</b>flagged</span>`:""}
+    <span class="stat"><b>${mod.length}</b>files modified</span>
+    <span class="stat"><b>${cmds}</b>commands</span>
+    <span class="stat"><b>${sess}</b>sessions</span>
+    <span class="stat click" data-q="changed" title="Files edited by you or something else after the AI last wrote them"><b>${drift}</b>changed since</span>
+    <span class="stat click" data-q="missing" title="Files the AI wrote that no longer exist"><b>${miss}</b>missing</span>`
+    +D.sources.filter(s=>s.kind!=="local").map(s=>`<span class="stat${s.error?" err":""}" title="${esc(s.where+(s.error?"\n"+s.error:""))}">${esc(s.name)} · ${
+      s.error?"error":s.kind==="path"?"folder":s.lastSync?"synced "+rel(new Date(s.lastSync*1000).toISOString()):"syncing…"}</span>`).join("");
+}
+
+function render(){
+  if(!D)return; renderStats();
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===view));
+  ({files:renderFiles,timeline:renderTimeline,commands:renderCommands,sessions:renderSessions})[view]();
+}
+
+let onlyDrift=null;
+function renderFiles(){
+  let rows=fileRows(); if(onlyDrift) rows=rows.filter(r=>onlyDrift==="flagged"?r.flags.length:r.drift===onlyDrift);
+  if(!rows.length){$("#list").innerHTML=`<div class="empty">No files match these filters.${!ui.reads.checked?"<br>Tip: turn on <b>Include reads</b> to see files the AI only looked at.":""}</div>`;return}
+  const groups=new Map();
+  for(const r of rows){const g=fkey(r.src,dirOf(r.path));(groups.get(g)||groups.set(g,[]).get(g)).push(r)}
+  const sorted=[...groups].sort((a,b)=>max(b[1])-max(a[1]));
+  function max(rs){return Math.max(...rs.map(r=>Date.parse(r.last)))}
+  let h=onlyDrift?`<div class="legend">Showing only <b>${onlyDrift}</b> files · <a href="#" id="clrdrift">clear</a></div>`:"";
+  for(const [g,rs] of sorted){const [src,dir]=g.split("\u0001");
+    rs.sort((a,b)=>Date.parse(b.last)-Date.parse(a.last));
+    const c=collapsed.has(g), sep=sepOf(dir);
+    h+=`<div class="dir" data-dir="${esc(g)}">${c?"▸":"▾"} ${srcBadge(src)} ${esc(home(dir,src))}${dir.endsWith(sep)?"":sep} <span class="n">${rs.length}</span></div>`;
+    if(c)continue;
+    for(const r of rs){
+      const name=r.path.slice(dir.length).replace(/^[\\/]/,"")||r.path, gone=r.state.exists===false;
+      h+=`<div class="row${selPath===fkey(r.src,r.path)?" sel":""}" data-src="${esc(r.src)}" data-path="${esc(r.path)}">
+        <div class="fname"><span class="${gone?"gone":""}">${esc(name)}</span></div>
+        <div class="badges">${flagBadges(r.flags)}${tagBadges(r.tags)}${badges(r.acts)}${!r.direct?`<span class="b ghost" title="Only seen via shell commands, not the AI's file tools">via shell</span>`:""}${r.drift==="changed"?`<span class="b warn" title="Modified after the AI last wrote it">changed since</span>`:""}${r.drift==="missing"?`<span class="b err">missing</span>`:""}${r.errors?`<span class="b err">${r.errors} failed</span>`:""}</div>
+        <div class="when" title="${esc(new Date(r.last).toLocaleString())}">${rel(r.last)}</div></div>`;
+    }
+  }
+  $("#list").innerHTML=h;
+  $("#clrdrift")?.addEventListener("click",ev=>{ev.preventDefault();onlyDrift=null;render()});
+}
+
+function renderTimeline(){
+  const evs=D.events.filter(e=>e.path&&evPass(e)).reverse();
+  if(!evs.length){$("#list").innerHTML=`<div class="empty">Nothing in this range.</div>`;return}
+  let h="",day="";
+  for(const e of evs.slice(0,3000)){const d=dayName(e.ts); if(d!==day){day=d;h+=`<div class="day">${esc(d)}</div>`}
+    const extra=e.added!=null?`<small>+${e.added} −${e.removed}</small>`:e.lines?`<small>${e.lines} lines</small>`:"";
+    h+=`<div class="ev" data-src="${esc(e.src)}" data-path="${esc(e.path)}"><span class="t">${clock(e.ts)}</span><span class="act"><span class="b ${esc(e.action)}">${esc(e.action)}</span></span>
+      <span class="p" title="${esc(e.path)}">${srcBadge(e.src)} ${esc(home(e.path,e.src))}${extra}${e.status==="error"?` <span class="b err">failed</span>`:""}${e.inferred?` <span class="b ghost">shell</span>`:""} ${flagBadges(e.flags)}${tagBadges(e.tags)}</span></div>`}
+  $("#list").innerHTML=h;
+}
+
+function renderCommands(){
+  const cmds=D.events.filter(e=>e.action==="command"&&evPass(e)).reverse();
+  const touched=new Map(); for(const e of D.events) if(e.inferred){(touched.get(e.toolUseId)||touched.set(e.toolUseId,[]).get(e.toolUseId)).push(e)}
+  if(!cmds.length){$("#list").innerHTML=`<div class="empty">No shell commands match.</div>`;return}
+  let h="",day="";
+  for(const e of cmds.slice(0,1500)){const d=dayName(e.ts); if(d!==day){day=d;h+=`<div class="day">${esc(d)}</div>`}
+    const t=touched.get(e.toolUseId)||[];
+    h+=`<div class="cmd"><div class="top"><span>${clock(e.ts)}</span>${e.description?`<span class="desc">${esc(e.description)}</span>`:""}
+      ${e.status==="error"?`<span class="b err">exit ≠ 0</span>`:""}${flagBadges(e.flags)}${tagBadges(e.tags)}<span class="spacer"></span>${srcBadge(e.src)}<span title="${esc(e.cwd)}">${esc(home(e.cwd,e.src))}</span>
+      <button class="iconbtn" data-out="${e.id}" style="padding:2px 8px;font-size:12px">output</button></div>
+      <pre>${e.tool==="PowerShell"?"PS> ":""}${esc(e.command)}</pre><div class="out" id="out${e.id}"></div>
+      ${t.length?`<div class="touched">${t.map(x=>`<span data-src="${esc(x.src)}" data-path="${esc(x.path)}" title="${esc(x.action)}">${esc(x.action)} ${esc(home(x.path,x.src))}</span>`).join("")}</div>`:""}</div>`}
+  $("#list").innerHTML=h;
+}
+
+function renderSessions(){
+  const ss=[...D.sessions].filter(s=>s.count&&(!ui.source.value||s.src===ui.source.value)).sort((a,b)=>Date.parse(b.end)-Date.parse(a.end));
+  let h=`<div class="legend">Click a session to filter every view to it.</div>`;
+  for(const s of ss){
+    const ev=D.events.filter(e=>e.session===s.id);
+    const files=new Set(ev.filter(e=>e.path&&e.action!=="read").map(e=>e.path)).size;
+    const cmds=ev.filter(e=>e.action==="command").length;
+    h+=`<div class="sess" data-sess="${esc(s.id)}"><h3>${esc(s.title||s.lastPrompt||"Untitled session")}</h3>
+      <div class="meta"><span>${new Date(s.start).toLocaleString()} → ${clock(s.end)}</span><span>${files} files modified</span><span>${cmds} commands</span>
+      ${srcBadge(s.src)}<span>${esc(s.cwds.map(c=>home(c,s.src)).join(", "))}</span><span class="muted">${esc(s.id.slice(0,8))}</span></div></div>`}
+  $("#list").innerHTML=h;
+}
+
+// ---------- detail drawer
+async function openFile(src,path){
+  selPath=fkey(src,path); render();
+  try{history.replaceState(null,"","?src="+encodeURIComponent(src)+"&open="+encodeURIComponent(path))}catch{}
+  const evs=D.events.filter(e=>e.src===src&&e.path===path);
+  const meta=D.files.find(f=>f.src===src&&f.path===path)||{state:{}};
+  const st=meta.state;
+  const dr=driftOf({lastWrite:[...evs].reverse().find(e=>e.action!=="read"&&e.status!=="error")?.ts,state:st,acts:meta.actions||{}});
+  const det=$("#detail"); det.classList.add("open");
+  det.innerHTML=`<div class="d-head"><div style="display:flex;gap:8px;align-items:start"><div class="path">${srcBadge(src)} ${esc(home(path,src))}</div>
+    <button class="iconbtn close" id="dclose">✕</button></div>
+    <div class="acts">${badges(meta.actions||{})}
+      ${st.unknown?`<span class="b ghost" title="${srcOf(src)?.kind==="path"?"This history comes from a folder, so the files live on another machine":"Not checked yet"}">state unknown</span>`:st.exists?`<span class="b read">exists · ${st.isDir?"dir":fmtSize(st.size)}</span>`:`<span class="b err">not on disk</span>`}
+      ${dr==="changed"?`<span class="b warn">changed since AI · ${rel(new Date(st.mtime*1000).toISOString())}</span>`:""}
+      <span class="spacer"></span>
+      ${st.exists?`<button class="iconbtn" id="cur" style="font-size:12px;padding:3px 9px">View current</button>`:""}
+      <button class="iconbtn" id="copyp" style="font-size:12px;padding:3px 9px">Copy path</button></div></div>
+    <div class="d-body"><div id="curbox"></div>${[...evs].reverse().map(touchHTML).join("")}</div>`;
+  $("#dclose").onclick=closeDetail;
+  $("#copyp").onclick=()=>navigator.clipboard?.writeText(path);
+  $("#cur")?.addEventListener("click",async()=>{const r=await (await fetch("/api/current?src="+encodeURIComponent(src)+"&path="+encodeURIComponent(path))).json();
+    $("#curbox").innerHTML=r.text!=null?`<div class="muted" style="font-size:12px;margin-top:8px">Current contents${r.truncated?" (truncated)":""}</div><pre>${esc(r.text)}</pre>`:
+      r.dir?`<pre>${esc(r.dir.join("\n"))}</pre>`:r.binary?`<p class="muted">Binary file, ${fmtSize(r.size)}</p>`:`<p class="muted">${esc(r.error||"Unavailable")}</p>`});
+  const first=det.querySelector(".touch:not([data-read])"); if(first) toggleTouch(first);
+}
+function fmtSize(n){return n<1024?n+" B":n<1048576?(n/1024).toFixed(1)+" KB":(n/1048576).toFixed(1)+" MB"}
+function touchHTML(e){
+  return `<div class="touch" data-id="${e.id}" ${e.action==="read"?"data-read":""}><div class="th">
+    <span class="b ${esc(e.action)}">${esc(e.action)}</span><span>${new Date(e.ts).toLocaleString()}</span>
+    ${e.added!=null?`<span>+${e.added} −${e.removed}</span>`:""}${e.status==="error"?`<span class="b err">failed</span>`:""}
+    ${e.inferred?`<span class="b ghost">via shell</span>`:""}${e.sidechain?`<span class="b ghost">subagent</span>`:""}${flagBadges(e.flags)}${tagBadges(e.tags)}
+    <span class="spacer"></span><span title="${esc(e.session)}">${esc(sessTitle(e.session))}</span></div><div class="tb"></div></div>`}
+async function toggleTouch(el){
+  el.classList.toggle("open"); const tb=el.querySelector(".tb"); if(tb.dataset.loaded)return; tb.dataset.loaded=1;
+  const e=await (await fetch("/api/event?id="+el.dataset.id)).json();
+  let h="";
+  if(e.error) h+=`<div class="muted" style="font-size:12px">Error</div><pre>${esc(e.error)}</pre>`;
+  if(e.command) h+=`<div class="muted" style="font-size:12px">${esc(e.description||"Command")}</div><pre>${esc(e.command)}</pre>`;
+  if(e.detail?.content!=null) h+=`<div class="muted" style="font-size:12px">Full content written</div>${diffHTML("",e.detail.content)}`;
+  for(const ed of e.detail?.edits||[]) h+=`${ed.all?`<div class="muted" style="font-size:12px">replace all</div>`:""}${diffHTML(ed.old||"",ed.new||"")}`;
+  if(e.action==="read") h+=`<p class="muted" style="font-size:12px">The AI read this file (no change).</p>`;
+  tb.innerHTML=h||`<p class="muted">No detail recorded.</p>`;
+}
+function diffHTML(a,b){
+  const A=a===""?[]:a.split("\n"),B=b.split("\n"); let ops=[];
+  if(A.length*B.length<=400000){
+    const m=A.length,n=B.length,L=Array.from({length:m+1},()=>new Uint32Array(n+1));
+    for(let i=m-1;i>=0;i--)for(let j=n-1;j>=0;j--)L[i][j]=A[i]===B[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+    let i=0,j=0;while(i<m&&j<n){if(A[i]===B[j]){ops.push(["c",A[i]]);i++;j++}else if(L[i+1][j]>=L[i][j+1])ops.push(["r",A[i++]]);else ops.push(["a",B[j++]])}
+    while(i<m)ops.push(["r",A[i++]]);while(j<n)ops.push(["a",B[j++]]);
+  } else ops=[...A.map(x=>["r",x]),...B.map(x=>["a",x])];
+  // collapse long unchanged runs
+  const out=[];let run=[];const flush=()=>{if(run.length>7){out.push(...run.slice(0,3),["gap",`… ${run.length-6} unchanged lines`],...run.slice(-3))}else out.push(...run);run=[]};
+  for(const o of ops){if(o[0]==="c")run.push(o);else{flush();out.push(o)}}flush();
+  return `<div class="diff">${out.map(([k,t])=>`<div class="${k}">${esc(t)}</div>`).join("")}</div>`}
+
+// ---------- events
+document.addEventListener("click",ev=>{
+  const t=ev.target;
+  const row=t.closest("[data-path]"); if(row&&!t.closest(".d-head")){openFile(row.dataset.src||"local",row.dataset.path);return}
+  const dir=t.closest(".dir"); if(dir){const d=dir.dataset.dir;collapsed.has(d)?collapsed.delete(d):collapsed.add(d);store.set("collapsed",[...collapsed]);render();return}
+  const th=t.closest(".touch .th"); if(th){toggleTouch(th.parentElement);return}
+  const s=t.closest("[data-sess]"); if(s){ui.session.value=s.dataset.sess;view="files";store.set("view",view);render();return}
+  const st=t.closest(".stat.click"); if(st){onlyDrift=st.dataset.q;view="files";render();return}
+  const o=t.closest("[data-out]"); if(o){const box=$("#out"+o.dataset.out);
+    if(box.innerHTML){box.innerHTML="";return}
+    fetch("/api/event?id="+o.dataset.out).then(r=>r.json()).then(e=>box.innerHTML=`<pre>${esc(e.detail?.output||"(no output)")}</pre>`)}
+});
+$("#tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;view=b.dataset.v;store.set("view",view);render()};
+for(const k of ["reads","inferred","temp"]) ui[k].onchange=()=>{store.set(k,ui[k].checked);render()};
+ui.live.onchange=()=>store.set("live",ui.live.checked);
+ui.range.onchange=()=>{store.set("range",ui.range.value);render()};
+ui.session.onchange=render; ui.source.onchange=render; ui.tag.onchange=render; ui.q.oninput=render;
+document.addEventListener("keydown",e=>{if(e.key==="/"&&document.activeElement!==ui.q){e.preventDefault();ui.q.focus()}
+  if(e.key==="Escape")closeDetail()});
+function closeDetail(){$("#detail").classList.remove("open");selPath=null;try{history.replaceState(null,"",location.pathname)}catch{}render()}
+
+async function load(){
+  try{
+    let nd; if(window.BOOT){nd=window.BOOT;window.BOOT=null}else{nd=await (await fetch("/api/summary")).json()}
+    const sig=nd.events.length+":"+nd.files.map(f=>f.state.mtime||0).join(",")+":"+JSON.stringify(nd.sources);
+    if(D&&D._sig===sig)return; nd._sig=sig; D=nd;
+    const cur=ui.session.value;
+    ui.session.innerHTML=`<option value="">All sessions</option>`+[...D.sessions].sort((a,b)=>Date.parse(b.end)-Date.parse(a.end))
+      .map(s=>`<option value="${esc(s.id)}">${esc((s.title||s.lastPrompt||s.id).slice(0,50))}</option>`).join("");
+    ui.session.value=cur;
+    const tags=[...new Set(D.events.flatMap(e=>e.tags||[]))].sort(), ct=ui.tag.value; ui.tag.hidden=!tags.length;
+    ui.tag.innerHTML=`<option value="">All tags</option>`+tags.map(t=>`<option value="${esc(t)}">#${esc(t)}</option>`).join(""); ui.tag.value=ct;
+    const cs=ui.source.value; ui.source.hidden=!multi();
+    ui.source.innerHTML=`<option value="">All machines</option>`+D.sources.map(s=>`<option value="${esc(s.name)}">${esc(s.name)}</option>`).join("");
+    ui.source.value=cs;
+    const sc=$("#list").scrollTop; render(); $("#list").scrollTop=sc;
+  }catch(err){$("#list").innerHTML=`<div class="empty">Couldn't reach the local server.<br><span class="muted">${esc(err)}</span></div>`}
+}
+load().then(()=>{const u=new URLSearchParams(location.search),p=u.get("open");if(p&&D)openFile(u.get("src")||"local",p)});
+(function tick(){setTimeout(async()=>{if(ui.live.checked&&!document.hidden)await load();tick()},(D?.refresh||5)*1000)})();
+</script>
+</body>
+</html>
